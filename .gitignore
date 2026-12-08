@@ -12,7 +12,20 @@ frontend/dist/
 *.log
 .DS_Store
 
+# Logs
+logs/
+
+# Logs
+logs/
+
 # Editors / OS
 .idea/
 .vscode/
 Thumbs.db
+
+# Android build toolchain (downloaded locally) and Gradle outputs
+.android-build/
+android/.gradle/
+android/local.properties
+android/app/build/
+android/.idea/

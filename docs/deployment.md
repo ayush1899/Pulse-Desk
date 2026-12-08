@@ -47,13 +47,9 @@ Distribute the whole project folder (or a zip of it). Users need Python (and Nod
 
 Default bind: `127.0.0.1` (localhost only).
 
-To expose on LAN (not recommended without auth):
+The Android app (`PulseDesk.apk`) shows this same live dashboard. On the PC, run **`PulseDesk-Phone.bat`** so the API listens on the Wi-Fi address (`0.0.0.0:8000`). The phone and PC must be on the same network. Enter the address printed by the launcher (for example `http://192.168.1.20:8000`) in the PulseDesk app.
 
-```powershell
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
-
-Update launcher URL accordingly. See [Security & Operations](security-and-operations.md).
+That exposes process list and process-end actions to devices on the LAN. Use a trusted home network only. See [Security & Operations](security-and-operations.md).
 
 ## 5. Process management (optional)
 
