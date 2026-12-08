@@ -1,9 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PulseDesk</string>
-    <string name="change_pc">PC address</string>
-    <string name="connect_title">Open your live PC dashboard</string>
-    <string name="connect_help">On the computer, run PulseDesk-Phone.bat. Keep the phone and PC on the same Wi-Fi, then enter the address that window prints.</string>
-    <string name="address_hint">192.168.1.20</string>
-    <string name="open_dashboard">Open live dashboard</string>
 </resources>

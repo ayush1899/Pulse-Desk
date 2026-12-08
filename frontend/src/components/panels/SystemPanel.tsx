@@ -39,7 +39,7 @@ export function SystemPanel({ system, snapshot }: Props) {
             <dd>{new Date(system.boot_time * 1000).toLocaleString()}</dd>
             <dt>Users</dt>
             <dd>{system.users.length ? system.users.join(', ') : '—'}</dd>
-            <dt>Python</dt>
+            <dt>Runtime</dt>
             <dd>{system.python_version}</dd>
           </dl>
         </div>

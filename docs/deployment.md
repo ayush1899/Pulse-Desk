@@ -47,9 +47,9 @@ Distribute the whole project folder (or a zip of it). Users need Python (and Nod
 
 Default bind: `127.0.0.1` (localhost only).
 
-The Android app (`PulseDesk.apk`) shows this same live dashboard. On the PC, run **`PulseDesk-Phone.bat`** so the API listens on the Wi-Fi address (`0.0.0.0:8000`). The phone and PC must be on the same network. Enter the address printed by the launcher (for example `http://192.168.1.20:8000`) in the PulseDesk app.
+`PulseDesk.apk` is an on-device dashboard. It shows the phone’s own CPU, memory, storage, network, battery, and processes with the same screens as the PC app. It does not need the PC server.
 
-That exposes process list and process-end actions to devices on the LAN. Use a trusted home network only. See [Security & Operations](security-and-operations.md).
+`PulseDesk-Phone.bat` is separate: it publishes the PC dashboard on the local network for a phone browser. See [Security & Operations](security-and-operations.md).
 
 ## 5. Process management (optional)
 

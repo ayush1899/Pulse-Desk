@@ -29,7 +29,7 @@ export function ProcessesPanel({
         <div>
           <h2>Running processes</h2>
           <div className="hint" style={{ marginTop: 4 }}>
-            End unexpected CPU/memory hogs carefully — system processes may refuse access.
+            End unexpected CPU or memory hogs carefully. The operating system can refuse to stop protected processes.
           </div>
         </div>
         <div style={{ display: 'flex', gap: '0.55rem', alignItems: 'center' }}>
