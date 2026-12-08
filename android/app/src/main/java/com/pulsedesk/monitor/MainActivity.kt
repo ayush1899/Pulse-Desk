@@ -31,7 +31,11 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = true
             loadsImagesAutomatically = true
             useWideViewPort = true
-            loadWithOverviewMode = true
+            loadWithOverviewMode = false
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
+            textZoom = 100
             cacheMode = WebSettings.LOAD_NO_CACHE
             mediaPlaybackRequiresUserGesture = false
         }

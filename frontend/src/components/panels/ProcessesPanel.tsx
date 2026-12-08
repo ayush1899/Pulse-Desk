@@ -32,7 +32,7 @@ export function ProcessesPanel({
             End unexpected CPU or memory hogs carefully. The operating system can refuse to stop protected processes.
           </div>
         </div>
-        <div style={{ display: 'flex', gap: '0.55rem', alignItems: 'center' }}>
+        <div className="panel-tools">
           <div className="segmented" role="group" aria-label="Sort processes">
             {(['cpu', 'memory', 'name', 'pid'] as const).map((key) => (
               <button
@@ -71,14 +71,14 @@ export function ProcessesPanel({
             <tbody>
               {processes.map((proc) => (
                 <tr key={proc.pid}>
-                  <td className="mono">{proc.pid}</td>
-                  <td title={proc.cmdline ?? proc.name}>{proc.name}</td>
-                  <td>{proc.username ?? '—'}</td>
-                  <td className="mono">{formatPercent(proc.cpu_percent, 1)}</td>
-                  <td className="mono">{formatPercent(proc.memory_percent, 1)}</td>
-                  <td className="mono">{formatBytes(proc.memory_rss)}</td>
-                  <td>{proc.status}</td>
-                  <td>
+                  <td className="mono" data-label="PID">{proc.pid}</td>
+                  <td data-label="Name" title={proc.cmdline ?? proc.name}>{proc.name}</td>
+                  <td data-label="User">{proc.username ?? '—'}</td>
+                  <td className="mono" data-label="CPU">{formatPercent(proc.cpu_percent, 1)}</td>
+                  <td className="mono" data-label="Memory">{formatPercent(proc.memory_percent, 1)}</td>
+                  <td className="mono" data-label="RSS">{formatBytes(proc.memory_rss)}</td>
+                  <td data-label="Status">{proc.status}</td>
+                  <td data-label="Action">
                     <button
                       type="button"
                       className="btn danger"

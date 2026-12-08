@@ -20,15 +20,15 @@ type Props = {
   hostname?: string
 }
 
-const items: Array<{ id: ViewId; label: string; icon: ReactNode }> = [
-  { id: 'overview', label: 'Overview', icon: <Radar size={18} /> },
-  { id: 'cpu', label: 'CPU', icon: <Cpu size={18} /> },
-  { id: 'memory', label: 'Memory', icon: <MemoryStick size={18} /> },
-  { id: 'storage', label: 'Storage', icon: <HardDrive size={18} /> },
-  { id: 'network', label: 'Network', icon: <Network size={18} /> },
-  { id: 'processes', label: 'Processes', icon: <ListTree size={18} /> },
-  { id: 'insights', label: 'Insights & Fixes', icon: <Sparkles size={18} /> },
-  { id: 'system', label: 'System', icon: <Info size={18} /> },
+const items: Array<{ id: ViewId; label: string; short: string; icon: ReactNode }> = [
+  { id: 'overview', label: 'Overview', short: 'Home', icon: <Radar size={18} /> },
+  { id: 'cpu', label: 'CPU', short: 'CPU', icon: <Cpu size={18} /> },
+  { id: 'memory', label: 'Memory', short: 'RAM', icon: <MemoryStick size={18} /> },
+  { id: 'storage', label: 'Storage', short: 'Disk', icon: <HardDrive size={18} /> },
+  { id: 'network', label: 'Network', short: 'Net', icon: <Network size={18} /> },
+  { id: 'processes', label: 'Processes', short: 'Apps', icon: <ListTree size={18} /> },
+  { id: 'insights', label: 'Insights & Fixes', short: 'Fixes', icon: <Sparkles size={18} /> },
+  { id: 'system', label: 'System', short: 'Info', icon: <Info size={18} /> },
 ]
 
 export function Sidebar({ view, onChange, connected, hostname }: Props) {
@@ -53,7 +53,8 @@ export function Sidebar({ view, onChange, connected, hostname }: Props) {
             onClick={() => onChange(item.id)}
           >
             {item.icon}
-            <span>{item.label}</span>
+            <span className="nav-label">{item.label}</span>
+            <span className="nav-short">{item.short}</span>
           </button>
         ))}
       </nav>
