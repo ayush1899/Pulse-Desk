@@ -91,6 +91,9 @@ class PhoneMetrics(context: Context) {
             .put("uptime_seconds", uptime)
             .put("python_version", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             .put("users", JSONArray().put("phone owner"))
+            .put("publisher", "Jarvis Web Technologies")
+            .put("founder", "Ayush Ranjan Srivastava")
+            .put("app_version", BuildConfig.VERSION_NAME)
             .toString()
     }
 

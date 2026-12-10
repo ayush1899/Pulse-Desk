@@ -125,6 +125,9 @@ export interface SystemInfo {
   uptime_seconds: number
   python_version: string
   users: string[]
+  publisher?: string
+  founder?: string
+  app_version?: string
 }
 
 export interface ActionResult {

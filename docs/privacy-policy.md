@@ -1,5 +1,7 @@
 # PulseDesk privacy policy
 
+PulseDesk is published by Jarvis Web Technologies. Ayush Ranjan Srivastava is the founder.
+
 PulseDesk is a phone health dashboard. It shows CPU, memory, storage, network, battery, and recent apps on the device where it is installed.
 
 ## Data that stays on the phone
@@ -20,6 +22,12 @@ Stop closes background work for an app you choose. If that app is on screen, And
 
 Usage access is optional for the charts. It is required for the app list and for stopping other apps. You can turn it off in Android settings at any time.
 
+## Publisher
+
+- Product: PulseDesk
+- Publisher: Jarvis Web Technologies
+- Founder: Ayush Ranjan Srivastava
+
 ## Contact
 
-Questions about this policy can be sent to the address published on the Play Store listing.
+Questions about this policy can be sent to the developer email shown on the Google Play listing for Jarvis Web Technologies.

@@ -40,7 +40,7 @@ export function Sidebar({ view, onChange, connected, hostname }: Props) {
         </div>
         <div className="brand-copy">
           <div className="brand-name">PulseDesk</div>
-          <div className="brand-sub">system health</div>
+          <div className="brand-sub">Jarvis Web Technologies</div>
         </div>
       </div>
 

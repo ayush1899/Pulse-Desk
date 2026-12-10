@@ -17,6 +17,24 @@ export function SystemPanel({ system, snapshot }: Props) {
     <div className="grid grid-2">
       <div className="panel">
         <div className="panel-head">
+          <h2>Publisher</h2>
+        </div>
+        <div className="panel-body">
+          <dl className="kv">
+            <dt>Product</dt>
+            <dd>PulseDesk</dd>
+            <dt>Publisher</dt>
+            <dd>{system.publisher || 'Jarvis Web Technologies'}</dd>
+            <dt>Founder</dt>
+            <dd>{system.founder || 'Ayush Ranjan Srivastava'}</dd>
+            <dt>App version</dt>
+            <dd>{system.app_version || '1.4.0'}</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
           <h2>Machine identity</h2>
         </div>
         <div className="panel-body">
