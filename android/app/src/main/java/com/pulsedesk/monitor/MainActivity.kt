@@ -1,7 +1,9 @@
 package com.pulsedesk.monitor
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -9,6 +11,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
@@ -17,6 +20,7 @@ import androidx.appcompat.app.AppCompatActivity
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var server: LocalDashboardServer? = null
+    private var metrics: PhoneMetrics? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,16 +77,33 @@ class MainActivity : AppCompatActivity() {
                 }
             },
         )
+        findViewById<Button>(R.id.grantUsage).setOnClickListener {
+            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        }
         try {
-            val dashboard = LocalDashboardServer(assets, PhoneMetrics(this))
+            val phoneMetrics = PhoneMetrics(this)
+            metrics = phoneMetrics
+            val dashboard = LocalDashboardServer(assets, phoneMetrics)
             val url = dashboard.start()
             server = dashboard
             webView.loadUrl(url)
+            refreshUsageBanner()
         } catch (err: Exception) {
             progress.visibility = View.GONE
             status.visibility = View.VISIBLE
             status.text = err.message ?: "Could not start the phone dashboard."
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshUsageBanner()
+    }
+
+    private fun refreshUsageBanner() {
+        val banner = findViewById<View>(R.id.usageBanner)
+        val needsAccess = metrics?.hasUsageAccess() == false
+        banner.visibility = if (needsAccess) View.VISIBLE else View.GONE
     }
 
     override fun onDestroy() {

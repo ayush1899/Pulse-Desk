@@ -37,7 +37,7 @@ const titles: Record<ViewId, { title: string; blurb: string }> = {
   },
   processes: {
     title: 'Process explorer',
-    blurb: 'Inspect and end heavy processes that are degrading system health.',
+    blurb: 'Recent apps on this phone. Stop closes background work, or opens Force stop when the app is on screen.',
   },
   insights: {
     title: 'Insights & fixes',

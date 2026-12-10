@@ -1,22 +1,31 @@
 package com.pulsedesk.monitor
 
 import android.app.ActivityManager
+import android.app.AppOpsManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.StatFs
 import android.os.SystemClock
+import android.provider.Settings
 import android.net.TrafficStats
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.Inet4Address
 import java.util.ArrayDeque
+import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
@@ -46,8 +55,13 @@ class PhoneMetrics(context: Context) {
     private var cpuReadable = true
 
     private val procTicks = HashMap<Int, Long>()
+    private val pidToPackage = HashMap<Int, String>()
+    private val foregroundPackages = HashSet<String>()
     private var processes = JSONArray()
     private var processCount = 0
+    private var lastCpuPercent = 0.0
+    private var lastPerCore = JSONArray()
+    private var cpuSampleCount = 0
 
     private val history = ArrayDeque<JSONObject>()
 
@@ -102,20 +116,61 @@ class PhoneMetrics(context: Context) {
         arr.toString()
     }
 
+    fun hasUsageAccess(): Boolean {
+        val appOps = appContext.getSystemService(AppOpsManager::class.java) ?: return false
+        return try {
+            val mode = if (Build.VERSION.SDK_INT >= 29) {
+                appOps.unsafeCheckOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    android.os.Process.myUid(),
+                    appContext.packageName,
+                )
+            } else {
+                appOps.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    android.os.Process.myUid(),
+                    appContext.packageName,
+                )
+            }
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun killProcess(pid: Int): JSONObject {
         if (pid == android.os.Process.myPid()) {
             return action(false, "PulseDesk will not stop itself.")
         }
+        val pkg = synchronized(lock) { pidToPackage[pid] }
+        if (pkg.isNullOrBlank()) {
+            return action(false, "That entry is a system task. Android does not let apps close it.")
+        }
+        if (pkg == appContext.packageName) {
+            return action(false, "PulseDesk will not stop itself.")
+        }
+        val label = appLabel(pkg)
         return try {
-            android.os.Process.killProcess(pid)
-            action(true, "Asked Android to stop process $pid.")
-        } catch (security: SecurityException) {
-            action(
-                false,
-                "Android blocked stopping PID $pid. Only this app's own processes can be ended here. Use Settings to force-stop another app.",
-            )
+            activityManager.killBackgroundProcesses(pkg)
+            val onScreen = synchronized(lock) { pkg in foregroundPackages }
+            if (onScreen) {
+                openAppSettings(pkg)
+                JSONObject()
+                    .put("success", true)
+                    .put(
+                        "message",
+                        "$label is on screen, so Android opened its system page. Tap Force stop there.",
+                    )
+                    .put("details", JSONObject().put("package_name", pkg).put("open_settings", true))
+            } else {
+                JSONObject()
+                    .put("success", true)
+                    .put("message", "Stopped background work for $label.")
+                    .put("details", JSONObject().put("package_name", pkg).put("open_settings", false))
+            }
         } catch (err: Exception) {
-            action(false, err.message ?: "Could not stop process $pid.")
+            openAppSettings(pkg)
+            action(false, "Could not stop $label directly. Use Force stop on the system page.")
         }
     }
 
@@ -124,7 +179,7 @@ class PhoneMetrics(context: Context) {
         val elapsed = max(0.2, (nowMs - prevAt) / 1000.0)
         val now = System.currentTimeMillis() / 1000.0
 
-        val cpu = readCpu()
+        val cpu = sampleCpu()
         val memory = readMemory()
         val disks = readDisks()
         val diskIo = readDiskIo(elapsed)
@@ -165,46 +220,54 @@ class PhoneMetrics(context: Context) {
         return snapshot
     }
 
-    private fun readCpu(): JSONObject {
+    private fun sampleCpu(): JSONObject {
+        val logical = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
         val lines = readLines("/proc/stat")
-        if (lines.isEmpty() || !lines[0].startsWith("cpu ")) {
+        val aggregate = lines.firstOrNull { it.startsWith("cpu ") }
+        if (aggregate == null) {
             cpuReadable = false
-            return JSONObject()
-                .put("percent", 0)
-                .put("per_core", JSONArray())
-                .put("frequency_mhz", JSONObject.NULL)
-                .put("count_logical", Runtime.getRuntime().availableProcessors())
-                .put("count_physical", JSONObject.NULL)
-                .put("load_avg", readLoadAvg())
-        }
-        cpuReadable = true
-        val overall = cpuTimes(lines[0])
-        val total = overall.sum()
-        val idle = overall.getOrElse(3) { 0L } + overall.getOrElse(4) { 0L }
-        val percent = if (prevCpuTotal == 0L) 0.0 else percentOf(total - prevCpuTotal, idle - prevCpuIdle)
-        prevCpuTotal = total
-        prevCpuIdle = idle
+            lastCpuPercent = loadPercent(logical)
+            lastPerCore = JSONArray()
+        } else {
+            val overall = cpuTimes(aggregate)
+            val total = overall.sum()
+            val idle = overall.getOrElse(3) { 0L } + overall.getOrElse(4) { 0L }
+            val haveBaseline = prevCpuTotal > 0L && total > prevCpuTotal
+            val measured = if (haveBaseline) percentOf(total - prevCpuTotal, idle - prevCpuIdle) else 0.0
+            prevCpuTotal = total
+            prevCpuIdle = idle
+            cpuSampleCount += 1
 
-        val cores = lines.filter { it.startsWith("cpu") && it[3].isDigit() }
-        val perCore = JSONArray()
-        if (prevCoreTotals.size != cores.size) {
-            prevCoreTotals = LongArray(cores.size)
-            prevCoreIdles = LongArray(cores.size)
+            val cores = lines.filter { it.startsWith("cpu") && it.length > 3 && it[3].isDigit() }
+            val perCore = JSONArray()
+            if (prevCoreTotals.size != cores.size) {
+                prevCoreTotals = LongArray(cores.size)
+                prevCoreIdles = LongArray(cores.size)
+            }
+            cores.forEachIndexed { index, line ->
+                val times = cpuTimes(line)
+                val coreTotal = times.sum()
+                val coreIdle = times.getOrElse(3) { 0L } + times.getOrElse(4) { 0L }
+                val corePercent = if (prevCoreTotals[index] > 0L && coreTotal > prevCoreTotals[index]) {
+                    percentOf(coreTotal - prevCoreTotals[index], coreIdle - prevCoreIdles[index])
+                } else {
+                    0.0
+                }
+                perCore.put(corePercent)
+                prevCoreTotals[index] = coreTotal
+                prevCoreIdles[index] = coreIdle
+            }
+            val statIsLive = haveBaseline
+            lastCpuPercent = if (statIsLive || cpuSampleCount < 3) measured else loadPercent(logical)
+            cpuReadable = statIsLive || lastCpuPercent > 0.0 || cpuSampleCount < 3
+            lastPerCore = if (statIsLive) perCore else JSONArray()
         }
-        cores.forEachIndexed { index, line ->
-            val times = cpuTimes(line)
-            val coreTotal = times.sum()
-            val coreIdle = times.getOrElse(3) { 0L } + times.getOrElse(4) { 0L }
-            perCore.put(percentOf(coreTotal - prevCoreTotals[index], coreIdle - prevCoreIdles[index]))
-            prevCoreTotals[index] = coreTotal
-            prevCoreIdles[index] = coreIdle
-        }
-
+        val coreCount = if (lastPerCore.length() > 0) lastPerCore.length() else logical
         return JSONObject()
-            .put("percent", percent)
-            .put("per_core", perCore)
+            .put("percent", lastCpuPercent)
+            .put("per_core", lastPerCore)
             .put("frequency_mhz", readFrequencyMhz())
-            .put("count_logical", if (cores.isNotEmpty()) cores.size else Runtime.getRuntime().availableProcessors())
+            .put("count_logical", coreCount)
             .put("count_physical", physicalCoreCount())
             .put("load_avg", readLoadAvg())
     }
@@ -386,51 +449,200 @@ class PhoneMetrics(context: Context) {
     }
 
     private fun refreshProcesses(totalMem: Long) {
-        val dir = File("/proc")
-        val pids = dir.listFiles()?.mapNotNull { file ->
-            if (file.isDirectory) file.name.toIntOrNull() else null
-        }.orEmpty()
-        processCount = pids.size
+        val now = System.currentTimeMillis()
+        val windowMs = 90_000L
+        val foregroundMs = HashMap<String, Long>()
+        val onScreen = HashSet<String>()
+        if (hasUsageAccess()) {
+            readForeground(now - windowMs, now, foregroundMs, onScreen)
+        }
+        val recent = recentUsage(now)
+        val pids = pidsByPackage()
         val rows = JSONArray()
-        val nextTicks = HashMap<Int, Long>()
-        pids.forEach { pid ->
-            val stat = readText("/proc/$pid/stat") ?: return@forEach
-            val parsed = parseStat(stat) ?: return@forEach
-            val ticks = parsed.utime + parsed.stime
-            val prev = procTicks[pid]
-            nextTicks[pid] = ticks
-            val rss = parsed.rssPages * 4096
-            val memPercent = if (totalMem > 0) rss * 100.0 / totalMem else 0.0
-            val cpuPercent = if (prev != null && storedCpuTotal > 0L) {
-                val deltaProc = max(0.0, (ticks - prev).toDouble())
-                val deltaAll = max(1.0, (prevCpuTotal - storedCpuTotal).toDouble())
-                round1(deltaProc / deltaAll * 100.0)
-            } else {
-                0.0
-            }
-            val cmdline = readText("/proc/$pid/cmdline")?.replace('\u0000', ' ')?.trim().orEmpty()
-            val name = cmdline.substringBefore(' ').substringAfterLast('/').ifBlank { parsed.name }
-            if (name.isBlank() || (name.startsWith("[") && name.endsWith("]") && rss == 0L)) {
-                return@forEach
+        val nextMap = HashMap<Int, String>()
+        val seen = HashSet<String>()
+
+        fun add(pkg: String, lastUsed: Long) {
+            if (!seen.add(pkg) || pkg == "android" || pkg.startsWith("com.android.systemui")) return
+            val realPid = pids[pkg] ?: 0
+            val id = if (realPid > 0) realPid else syntheticPid(pkg, nextMap)
+            nextMap[id] = pkg
+            val procCpu = processCpuPercent(realPid)
+            val screenShare = round1(min(100.0, (foregroundMs[pkg] ?: 0L) * 100.0 / windowMs))
+            val cpu = if (procCpu > 0.0) procCpu else screenShare
+            val rss = processRss(realPid)
+            val memPercent = if (totalMem > 0 && rss > 0) rss * 100.0 / totalMem else 0.0
+            val status = when {
+                pkg in onScreen -> "on screen"
+                lastUsed > now - 10 * 60_000 -> "recent"
+                else -> "background"
             }
             rows.put(
                 JSONObject()
-                    .put("pid", pid)
-                    .put("name", name.take(80))
-                    .put("username", uidName(pid))
-                    .put("status", parsed.state)
-                    .put("cpu_percent", cpuPercent)
+                    .put("pid", id)
+                    .put("name", appLabel(pkg))
+                    .put("username", if (pkg == appContext.packageName) "this app" else "app")
+                    .put("status", status)
+                    .put("cpu_percent", cpu)
                     .put("memory_percent", round1(memPercent))
                     .put("memory_rss", rss)
-                    .put("create_time", JSONObject.NULL)
-                    .put("num_threads", threadCount(pid))
-                    .put("cmdline", cmdline.ifBlank { null } ?: JSONObject.NULL),
+                    .put("create_time", if (lastUsed > 0) lastUsed / 1000.0 else JSONObject.NULL)
+                    .put("num_threads", if (realPid > 0) threadCount(realPid) else JSONObject.NULL)
+                    .put("cmdline", pkg),
             )
         }
+
+        foregroundMs.keys.forEach { add(it, recent[it] ?: now) }
+        recent.entries.sortedByDescending { it.value }.take(80).forEach { (pkg, used) ->
+            if (used >= now - 12 * 60 * 60_000) add(pkg, used)
+        }
+        pids.keys.forEach { add(it, recent[it] ?: 0L) }
+
+        foregroundPackages.clear()
+        foregroundPackages.addAll(onScreen)
+        pidToPackage.clear()
+        pidToPackage.putAll(nextMap)
         storedCpuTotal = prevCpuTotal
-        procTicks.clear()
-        procTicks.putAll(nextTicks)
+        processCount = rows.length()
         processes = rows
+    }
+
+    private fun readForeground(
+        start: Long,
+        end: Long,
+        foregroundMs: HashMap<String, Long>,
+        onScreen: HashSet<String>,
+    ) {
+        val usage = appContext.getSystemService(UsageStatsManager::class.java) ?: return
+        val events = usage.queryEvents(start, end)
+        val event = UsageEvents.Event()
+        val openedAt = HashMap<String, Long>()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            val pkg = event.packageName ?: continue
+            val type = event.eventType
+            val toForeground = type == UsageEvents.Event.MOVE_TO_FOREGROUND ||
+                (Build.VERSION.SDK_INT >= 29 && type == UsageEvents.Event.ACTIVITY_RESUMED)
+            val toBackground = type == UsageEvents.Event.MOVE_TO_BACKGROUND ||
+                (Build.VERSION.SDK_INT >= 29 && type == UsageEvents.Event.ACTIVITY_PAUSED)
+            if (toForeground) {
+                openedAt[pkg] = event.timeStamp
+            } else if (toBackground) {
+                val began = openedAt.remove(pkg) ?: start
+                foregroundMs[pkg] = (foregroundMs[pkg] ?: 0L) + (event.timeStamp - began).coerceAtLeast(0L)
+            }
+        }
+        openedAt.forEach { (pkg, began) ->
+            foregroundMs[pkg] = (foregroundMs[pkg] ?: 0L) + (end - began).coerceAtLeast(0L)
+            onScreen.add(pkg)
+        }
+    }
+
+    private fun recentUsage(now: Long): Map<String, Long> {
+        if (!hasUsageAccess()) return emptyMap()
+        val usage = appContext.getSystemService(UsageStatsManager::class.java) ?: return emptyMap()
+        val stats = usage.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 24 * 60 * 60_000, now)
+        val latest = HashMap<String, Long>()
+        stats.forEach { item ->
+            val pkg = item.packageName ?: return@forEach
+            val used = item.lastTimeUsed
+            if (used > (latest[pkg] ?: 0L)) latest[pkg] = used
+        }
+        return latest
+    }
+
+    private fun pidsByPackage(): Map<String, Int> {
+        val map = HashMap<String, Int>()
+        val running = activityManager.runningAppProcesses ?: emptyList()
+        running.forEach { info ->
+            val names = mutableListOf(info.processName.substringBefore(':'))
+            info.pkgList?.forEach { names.add(it) }
+            names.forEach { name ->
+                if (name.isNotBlank()) map[name] = info.pid
+            }
+        }
+        readPsPackages().forEach { (pkg, pid) -> map.putIfAbsent(pkg, pid) }
+        return map
+    }
+
+    private fun readPsPackages(): List<Pair<String, Int>> {
+        return try {
+            val process = ProcessBuilder("ps", "-A").redirectErrorStream(true).start()
+            val finished = process.waitFor(1500, TimeUnit.MILLISECONDS)
+            if (!finished) {
+                process.destroy()
+                return emptyList()
+            }
+            process.inputStream.bufferedReader().useLines { lines ->
+                lines.mapNotNull { line ->
+                    val parts = line.trim().split(Regex("\\s+"))
+                    if (parts.size < 2) return@mapNotNull null
+                    val pid = parts.firstOrNull { it.toIntOrNull() != null }?.toIntOrNull() ?: return@mapNotNull null
+                    val name = parts.last()
+                    val pkg = name.substringBefore(':')
+                    if (!pkg.contains('.')) return@mapNotNull null
+                    pkg to pid
+                }.toList()
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun processCpuPercent(pid: Int): Double {
+        if (pid <= 0) return 0.0
+        val parsed = readText("/proc/$pid/stat")?.let { parseStat(it) } ?: return 0.0
+        val ticks = parsed.utime + parsed.stime
+        val prev = procTicks[pid]
+        procTicks[pid] = ticks
+        if (prev == null || storedCpuTotal <= 0L || prevCpuTotal <= storedCpuTotal) return 0.0
+        val deltaProc = max(0.0, (ticks - prev).toDouble())
+        val deltaAll = (prevCpuTotal - storedCpuTotal).toDouble().coerceAtLeast(1.0)
+        return round1(min(100.0, deltaProc / deltaAll * 100.0))
+    }
+
+    private fun processRss(pid: Int): Long {
+        if (pid <= 0) return 0L
+        return try {
+            val pssKb = activityManager.getProcessMemoryInfo(intArrayOf(pid)).firstOrNull()?.totalPss ?: 0
+            if (pssKb > 0) pssKb * 1024L else (parseStat(readText("/proc/$pid/stat") ?: "")?.rssPages ?: 0L) * 4096
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    private fun appLabel(pkg: String): String {
+        return try {
+            val info = appContext.packageManager.getApplicationInfo(pkg, 0)
+            appContext.packageManager.getApplicationLabel(info).toString()
+        } catch (_: PackageManager.NameNotFoundException) {
+            pkg.substringAfterLast('.')
+        }
+    }
+
+    private fun syntheticPid(pkg: String, claimed: Map<Int, String>): Int {
+        var id = 1_500_000_000 + (pkg.hashCode() and 0xFFFF)
+        while (claimed[id] != null && claimed[id] != pkg) id += 1
+        return id
+    }
+
+    private fun openAppSettings(pkg: String) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:$pkg")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        Handler(Looper.getMainLooper()).post {
+            try {
+                appContext.startActivity(intent)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun loadPercent(logical: Int): Double {
+        val text = readText("/proc/loadavg") ?: return lastCpuPercent
+        val load = text.trim().split(Regex("\\s+")).firstOrNull()?.toDoubleOrNull() ?: return lastCpuPercent
+        return round1(min(100.0, load / logical.coerceAtLeast(1) * 100.0))
     }
 
     private var storedCpuTotal = 0L
@@ -454,6 +666,20 @@ class PhoneMetrics(context: Context) {
         var deductions = 0
         val cpuPercent = cpu.optDouble("percent")
         val cores = cpu.optInt("count_logical")
+        if (!hasUsageAccess()) {
+            insights.put(
+                insight(
+                    "usage-access",
+                    "warning",
+                    "Processes",
+                    "App list needs usage access",
+                    "Android hides other apps until PulseDesk is allowed to read usage access.",
+                    "Tap Allow usage access at the top of the app, then come back.",
+                    null,
+                    null,
+                ),
+            )
+        }
         if (!cpuReadable) {
             insights.put(
                 insight(
@@ -698,7 +924,7 @@ class PhoneMetrics(context: Context) {
     }
 
     private fun cpuTimes(line: String): LongArray {
-        return line.trim().split(Regex("\\s+")).drop(1).map { it.toLongOrNull() ?: 0L }.toLongArray()
+        return line.trim().split(Regex("\\s+")).drop(1).map { it.toLongOrNull() ?: 0L }.take(8).toLongArray()
     }
 
     private fun percentOf(totalDelta: Long, idleDelta: Long): Double {

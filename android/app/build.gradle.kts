@@ -1,23 +1,37 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+
 android {
     namespace = "com.pulsedesk.monitor"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.pulsedesk.monitor"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 4
-        versionName = "1.2.0"
+        targetSdk = 36
+        versionCode = 5
+        versionName = "1.3.0"
     }
 
     signingConfigs {
-        getByName("debug") {
-            // v1 keeps the package installable after copy to a Samsung phone.
+        create("upload") {
+            if (keystorePropertiesFile.exists()) {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
@@ -28,7 +42,7 @@ android {
         release {
             isMinifyEnabled = false
             isDebuggable = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("upload")
         }
     }
 

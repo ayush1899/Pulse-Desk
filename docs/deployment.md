@@ -47,7 +47,9 @@ Distribute the whole project folder (or a zip of it). Users need Python (and Nod
 
 Default bind: `127.0.0.1` (localhost only).
 
-`PulseDesk.apk` is an on-device dashboard. It shows the phone’s own CPU, memory, storage, network, battery, and processes with the same screens as the PC app. It does not need the PC server.
+`PulseDesk.apk` is an on-device dashboard. It shows the phone’s own CPU, memory, storage, network, battery, and recent apps. Grant **Usage access** when the app asks so the app list and Stop action can work. It does not need the PC server.
+
+Play Console upload uses `PulseDesk.aab`, signed with the upload key in `android/pulsedesk-upload.jks` (kept off git). Uninstall any older sideloaded PulseDesk first, because this release uses a new signing key. Target API is 36. The privacy policy is [docs/privacy-policy.md](privacy-policy.md).
 
 `PulseDesk-Phone.bat` is separate: it publishes the PC dashboard on the local network for a phone browser. See [Security & Operations](security-and-operations.md).
 

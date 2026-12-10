@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PulseDesk</string>
+    <string name="usage_access_body">To list apps and stop their background work, allow PulseDesk under Usage access. Stats stay on this phone.</string>
+    <string name="usage_access_button">Allow usage access</string>
 </resources>

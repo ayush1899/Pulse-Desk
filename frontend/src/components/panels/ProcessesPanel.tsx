@@ -29,7 +29,7 @@ export function ProcessesPanel({
         <div>
           <h2>Running processes</h2>
           <div className="hint" style={{ marginTop: 4 }}>
-            End unexpected CPU or memory hogs carefully. The operating system can refuse to stop protected processes.
+            Stop closes an app's background work. If it is on screen, Android asks you to confirm Force stop.
           </div>
         </div>
         <div className="panel-tools">
@@ -84,14 +84,13 @@ export function ProcessesPanel({
                       className="btn danger"
                       onClick={() => {
                         const ok = window.confirm(
-                          `End process "${proc.name}" (PID ${proc.pid})?\n\nUse Force only if it refuses to exit.`,
+                          `Stop "${proc.name}"?\n\nBackground work closes immediately. If the app is open, confirm Force stop on the next screen.`,
                         )
                         if (!ok) return
-                        const force = window.confirm('Force kill? Click Cancel for graceful terminate.')
-                        void onKill(proc.pid, force)
+                        void onKill(proc.pid, true)
                       }}
                     >
-                      End
+                      Stop
                     </button>
                   </td>
                 </tr>

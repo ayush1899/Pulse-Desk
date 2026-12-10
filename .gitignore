@@ -29,3 +29,6 @@ android/.gradle/
 android/local.properties
 android/app/build/
 android/.idea/
+android/keystore.properties
+android/pulsedesk-upload.jks
+android/*.aab
